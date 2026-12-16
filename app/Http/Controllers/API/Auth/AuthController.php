@@ -10,24 +10,22 @@ class AuthController extends Controller
 {
     public function __construct(protected AuthService $auth) {}
 
-    public function register(Request $request)
-    {
-        $data = $request->validate([
-            'name' => 'required|string|max:100',
-            'phone' => 'required|string|max:20|unique:users,phone',
-            'email' => 'nullable|email|unique:users,email',
-            'password' => 'required|string|min:8',
-        ]);
+   public function register(Request $request)
+{
+    $data = $request->validate([
+        'name' => 'required|string|max:100',
+        'phone' => 'required|string|max:20|unique:users,phone',
+        'email' => 'nullable|email|unique:users,email',
+        'password' => 'required|string|min:8',
+    ]);
 
-        $result = $this->auth->register($data, $request->userAgent());
+    $user = $this->auth->register($data, $request->userAgent());
 
-        return response()->json([
-            'message' => 'Register ho gaya',
-            'user' => $result['user'],
-            'tokens' => $result['tokens'],
-        ], 201);
-    }
-
+    return response()->json([
+        'message' => 'Register ho gaya, ab login karo',
+        'user' => $user,
+    ], 201);
+}
     public function login(Request $request)
     {
         $data = $request->validate([

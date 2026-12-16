@@ -13,24 +13,15 @@ class AuthService
         protected OtpService $otp
     ) {}
 
-    public function register(array $data, ?string $deviceInfo = null): array
-    {
-        // OTP verify pehle hona chahiye - Controller pehle verify karega
-        // Yahan sirf user create + tokens
-        $user = $this->users->create([
-            'name' => $data['name'] ?? null,
-            'phone' => $data['phone'] ?? null,
-            'email' => $data['email'] ?? null,
-            'password' => $data['password'] ?? null,
-            'user_type' => 'customer', // Role kabhi request se nahi
-            'is_verified' => 1,
-            'status' => 'active',
-        ]);
-
-        $tokens = $this->tokens->issuePair($user, $deviceInfo);
-
-        return ['user' => $user, 'tokens' => $tokens];
-    }
+   public function register(array $data, ?string $userAgent = null)
+{
+    return $this->users->create([
+        'name' => $data['name'],
+        'phone' => $data['phone'],
+        'email' => $data['email'] ?? null,
+        'password' => $data['password'],
+    ]);
+}
 
     public function login(string $phone, string $password, ?string $deviceInfo = null): ?array
     {

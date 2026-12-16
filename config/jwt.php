@@ -217,8 +217,7 @@ return [
     |
     */
 
-    'blacklist_enabled' => env('JWT_BLACKLIST_ENABLED', true),
-
+'blacklist_enabled' => false,
     /*
     | -------------------------------------------------------------------------
     | Blacklist Grace Period

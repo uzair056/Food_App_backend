@@ -2,8 +2,10 @@
 
 namespace App\Services\Auth;
 
+use App\Models\RefreshToken;
 use App\Models\User;
 use App\Repositories\RefreshTokenRepository;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tymon\JWTAuth\Facades\JWTAuth;
 
@@ -13,7 +15,6 @@ class TokenService
         protected RefreshTokenRepository $refreshTokens
     ) {}
 
-    // Dono tokens ek saath issue karo
     public function issuePair(User $user, ?string $deviceInfo = null): array
     {
         $accessToken = JWTAuth::fromUser($user);
@@ -22,45 +23,63 @@ class TokenService
 
         $this->refreshTokens->create([
             'user_id' => $user->id,
-            'token_hash' => hash('sha256', $refreshToken),
+            'token' => $refreshToken,
             'device_info' => $deviceInfo,
             'expires_at' => now()->addDays(30),
-            'created_at' => now(),
         ]);
 
         return [
             'access_token' => $accessToken,
             'refresh_token' => $refreshToken,
             'token_type' => 'Bearer',
-            'expires_in' => 15 * 60, // 15 min in seconds
+            'expires_in' => 15 * 60,
         ];
     }
 
-    // Refresh + Rotation + Reuse Detection
     public function refresh(string $plainToken, ?string $deviceInfo = null): ?array
     {
-        $hash = hash('sha256', $plainToken);
-        $stored = $this->refreshTokens->findByHash($hash);
+        return DB::transaction(function () use ($plainToken, $deviceInfo): ?array {
+            $candidate = $this->refreshTokens->findByHash($plainToken);
 
-        if (!$stored) return null;
+            if (! $candidate) {
+                return null;
+            }
 
-        // Reuse Detection - agar revoked token dobara aaya to saare revoke
-        if (!is_null($stored->revoked_at)) {
-            $this->refreshTokens->revokeAllByUser($stored->user_id);
-            return null;
-        }
+            $stored = RefreshToken::query()
+                ->whereKey($candidate->getKey())
+                ->lockForUpdate()
+                ->first();
 
-        // Expired?
-        if ($stored->expires_at->isPast()) return null;
+            if (! $stored) {
+                return null;
+            }
 
-        // Rotation - purana revoke, naya pair issue
-        $this->refreshTokens->revoke($stored);
+            if ($stored->revoked_at !== null) {
+                $this->revokeAllActive($stored->user_id);
 
-        return $this->issuePair($stored->user, $deviceInfo);
+                return null;
+            }
+
+            if (! $stored->expires_at || $stored->expires_at->isPast()) {
+                return null;
+            }
+
+            $stored->update(['revoked_at' => now()]);
+
+            return $this->issuePair($stored->user, $deviceInfo);
+        });
     }
 
     public function revokeAll(User $user): void
     {
-        $this->refreshTokens->revokeAllByUser($user->id);
+        $this->revokeAllActive($user->id);
+    }
+
+    private function revokeAllActive(int|string $userId): void
+    {
+        RefreshToken::query()
+            ->where('user_id', $userId)
+            ->whereNull('revoked_at')
+            ->update(['revoked_at' => now()]);
     }
 }
